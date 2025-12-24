@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>🕉 Jap & Hanuman Chalisa Tracker</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+body {
+  margin: 0;
+  font-family: "Palatino Linotype", serif;
+  background: radial-gradient(circle at top, #fff3e0, #e8c9a8);
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  color: #4e1f00;
+}
+
+.card {
+  background: #fffaf5;
+  width: 390px;
+  max-width: 96%;
+  border-radius: 22px;
+  padding: 22px;
+  box-shadow: 0 20px 40px rgba(0,0,0,0.25);
+  text-align: center;
+}
+
+h1 {
+  color: #8b2f00;
+  margin-bottom: 8px;
+}
+
+select, input {
+  width: 100%;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid #d8b48c;
+  margin: 8px 0;
+  font-size: 14px;
+}
+
+.mantra {
+  font-size: 14px;
+  margin: 8px 0;
+}
+
+.count {
+  font-size: 34px;
+  margin: 6px 0;
+  color: #b84300;
+}
+
+button {
+  width: 48%;
+  padding: 12px;
+  margin: 6px 1%;
+  border-radius: 12px;
+  border: none;
+  font-size: 15px;
+  background: #b84300;
+  color: white;
+  cursor: pointer;
+}
+
+button.secondary {
+  background: #8b2f00;
+}
+
+button.full {
+  width: 100%;
+}
+
+button:disabled {
+  opacity: 0.5;
+}
+
+.mala {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 4px;
+  margin: 12px 0;
+}
+
+.bead {
+  width: 100%;
+  padding-top: 100%;
+  border-radius: 50%;
+  background: #e0c2a0;
+}
+
+.bead.active {
+  background: #ff9800;
+  box-shadow: 0 0 6px #ff9800;
+}
+
+.section {
+  margin-top: 18px;
+  padding-top: 10px;
+  border-top: 1px dashed #c9a178;
+}
+
+audio {
+  width: 100%;
+  margin-top: 10px;
+}
+
+.footer {
+  font-size: 11px;
+  margin-top: 10px;
+  color: #6b3a00;
+}
+</style>
+</head>
+
+<body>
+
+<div class="card">
+
+<h1>🕉 Jap Counter</h1>
+
+<select id="mantraSelect">
+  <option value="Radha Radha">Radha Radha</option>
+  <option value="Hare Krishna Hare Krishna Krishna Krishna Hare Hare Hare Ram Hare Ram Ram Ram Hare Hare">
+    Hare Krishna Mahamantra
+  </option>
+  <option value="Hare Hanuman">Hare Hanuman</option>
+  <option value="custom">➕ Custom Jap</option>
+</select>
+
+<input id="customMantra" placeholder="Enter your Jap" style="display:none">
+
+<div class="mantra" id="mantraText"></div>
+<div class="count" id="japCount">0 / 108</div>
+
+<div class="mala" id="mala"></div>
+
+<button id="japBtn">➕ Jap</button>
+<button class="secondary" id="resetJap">Reset</button>
+
+<div class="section">
+<h1 style="font-size:18px">🚩 Hanuman Chalisa</h1>
+
+<div class="count" id="chalisaCount">0 Times</div>
+<div style="font-size:13px" id="todayStats"></div>
+<div style="font-size:14px; margin-top:6px" id="streak"></div>
+
+<button class="full" id="manualChalisa">Completed 1 Chalisa</button>
+
+<audio id="chalisaAudio" controls>
+  <source src="hanuman-chalisa.mp3" type="audio/mpeg">
+</audio>
+</div>
+
+<div class="footer">
+🙏 Auto-saved • Daily counting • Streak enabled
+</div>
+
+</div>
+
+<script>
+const MAX_JAP = 108;
+
+// -------- DATE HELPERS --------
+const today = new Date().toISOString().slice(0,10);
+const yesterday = (() => {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  return d.toISOString().slice(0,10);
+})();
+
+// -------- STORAGE --------
+let data = JSON.parse(localStorage.getItem("bhaktiData")) || {
+  daily: {},
+  totalChalisa: 0,
+  streak: 0,
+  lastActiveDate: null
+};
+
+if (!data.daily[today]) {
+  data.daily[today] = { jap: 0, chalisa: 0 };
+}
+
+// -------- ELEMENTS --------
+const japCount = document.getElementById("japCount");
+const chalisaCount = document.getElementById("chalisaCount");
+const todayStats = document.getElementById("todayStats");
+const streakEl = document.getElementById("streak");
+const mala = document.getElementById("mala");
+const mantraText = document.getElementById("mantraText");
+const select = document.getElementById("mantraSelect");
+const custom = document.getElementById("customMantra");
+const audio = document.getElementById("chalisaAudio");
+
+// -------- BUILD MALA --------
+for (let i = 0; i < 108; i++) {
+  const bead = document.createElement("div");
+  bead.className = "bead";
+  mala.appendChild(bead);
+}
+
+// -------- STREAK --------
+function updateStreak() {
+  if (data.lastActiveDate === today) return;
+
+  if (data.lastActiveDate === yesterday) {
+    data.streak++;
+  } else {
+    data.streak = 1;
+  }
+  data.lastActiveDate = today;
+}
+
+// -------- UI UPDATE --------
+function updateUI() {
+  japCount.innerText = `${data.daily[today].jap} / 108`;
+  chalisaCount.innerText = `${data.totalChalisa} Times`;
+  todayStats.innerText =
+    `Today → Jap: ${data.daily[today].jap}, Chalisa: ${data.daily[today].chalisa}`;
+  streakEl.innerText = `🔥 Daily Streak: ${data.streak} day(s)`;
+
+  [...mala.children].forEach((b, i) =>
+    b.classList.toggle("active", i < data.daily[today].jap)
+  );
+
+  localStorage.setItem("bhaktiData", JSON.stringify(data));
+}
+
+// -------- ACTIONS --------
+document.getElementById("japBtn").onclick = () => {
+  if (data.daily[today].jap >= MAX_JAP) return;
+  data.daily[today].jap++;
+  updateStreak();
+  updateUI();
+};
+
+document.getElementById("resetJap").onclick = () => {
+  data.daily[today].jap = 0;
+  updateUI();
+};
+
+document.getElementById("manualChalisa").onclick = () => {
+  addChalisa();
+};
+
+// -------- CHALISA --------
+function addChalisa() {
+  data.daily[today].chalisa++;
+  data.totalChalisa++;
+  updateStreak();
+  updateUI();
+}
+
+// -------- AUDIO AUTO COUNT --------
+let audioCounted = false;
+audio.addEventListener("play", () => audioCounted = false);
+audio.addEventListener("ended", () => {
+  if (!audioCounted) {
+    addChalisa();
+    audioCounted = true;
+  }
+});
+
+// -------- MANTRA --------
+select.onchange = () => {
+  if (select.value === "custom") {
+    custom.style.display = "block";
+    mantraText.innerText = "Custom Jap";
+  } else {
+    custom.style.display = "none";
+    mantraText.innerText = select.value;
+  }
+};
+
+custom.oninput = () => {
+  mantraText.innerText = custom.value.trim() || "Custom Jap";
+};
+
+// -------- INIT --------
+mantraText.innerText = select.value;
+updateUI();
+</script>
+
+</body>
+</html>
